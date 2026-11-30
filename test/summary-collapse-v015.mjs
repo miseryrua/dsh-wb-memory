@@ -165,6 +165,19 @@ await test('9 summaryInputText 不传 extra：与 0.14.4 逐字相同；旧提�
   const p = summarySystemPrompt({ incremental: true })
   assert.ok(p.includes('上一份小结') && p.includes('未竟：') && p.includes('程序裁剪'))
 })
+await test('9b 增量提示词：待办不论谁负责都算未竟，明确完成或决定不做才去掉；非增量提示词与原文一致', () => {
+  const p = summarySystemPrompt({ incremental: true })
+  assert.ok(!p.includes('已由用户接手'), p)
+  // 语义要点一：还没落实就算未竟，用户自己要办的也算
+  assert.ok(p.includes('提到但还没落实的事都算未竟') && p.includes('不论谁负责') && p.includes('包括用户自己要办的'), p)
+  // 语义要点二：只有明确完成或明确决定不做才去掉
+  assert.ok(p.includes('只有"上一份小结之后的流水"或最新消息里明确已经完成、或明确决定不做的事项，才不再列为未竟'), p)
+  // 语义要点三：正文与末行一致
+  assert.ok(p.includes('正文里写到的待办必须同时出现在"未竟："行'), p)
+  // 其他规则保留
+  assert.ok(p.includes('输入里的"…"表示材料被程序裁剪过') && p.includes('没有就写"未竟：无"'), p)
+  for (const opts of [undefined, {}, { incremental: false }]) assert.equal(summarySystemPrompt(opts), OLD_PROMPT)
+})
 await test('10 有墓碑 lastSummary、日志里没有带标签的小结：取墓碑 + 之后流水（按时间、去标签、限长）', () => {
   const dir = mkdtempSync(join(root, 'prev10-'))
   const day = '2026-11-29'

@@ -378,6 +378,31 @@ await test('22 memory_search：被覆盖的小结不返回，最新小结带之�
   assert.ok(!logHits.some((h) => h.snippet.includes('待查')))
   assert.ok(!r.text.includes('[session:') && !r.text.includes('<!--s:'))
 })
+await test('22b memory_search 同日两会话：被覆盖的流水不返回，同分时最新小结排第一', async () => {
+  writeFileSync(join(memA, today + '.md'), ['# t',
+    F('09:05', TA, '整理春香湖出行清单 → 已列出'),
+    S('09:15', TA, '整理了春香湖两天一夜出行清单。', '订民宿'),
+    S('14:18', TB, '重新整理春香湖清单初稿。', '确认朋友能否请假'),
+    F('14:54', TB, '春香湖朋友可以请假 → 记下了'),
+    S('15:04', TB, '春香湖清单更新：朋友已确认请假。', '订民宿'), ''].join('\n'))
+  const r = await idx.searchWorkspaceMemory({ q: '春香湖', workspace: 'A' })
+  assert.equal(r.ok, true)
+  const logHits = r.hits.filter((h) => String(h.source).startsWith('日志'))
+  assert.equal(logHits.length, 2, JSON.stringify(logHits))
+  assert.ok(logHits[0].snippet.includes('朋友已确认请假'), JSON.stringify(logHits))
+  assert.ok(logHits[1].snippet.includes('两天一夜出行清单'), JSON.stringify(logHits))
+  assert.ok(!logHits.some((h) => h.snippet.includes('【自动】') || h.snippet.includes('清单初稿')), JSON.stringify(logHits))
+})
+await test('22c memory_search 无标签旧日志：先比命中数，再比日期，同日同分后写的在前', async () => {
+  const q = '蓝鲸计划排期'
+  writeFileSync(join(memA, today + '.md'), ['# t',
+    '- 08:00【自动】蓝鲸计划排期 → 早',
+    '- 12:00【自动】蓝鲸 → 只命中一部分计划',
+    '- 18:00【自动】蓝鲸计划排期 → 晚', ''].join('\n'))
+  const r = await idx.searchWorkspaceMemory({ q, workspace: 'A' })
+  const logHits = r.hits.filter((h) => String(h.source).startsWith('日志'))
+  assert.deepEqual(logHits.map((h) => h.snippet), ['- 18:00【自动】蓝鲸计划排期 → 晚', '- 08:00【自动】蓝鲸计划排期 → 早'])
+})
 await test('23 流水行尾写入会话标签', async () => {
   const handlers = []
   idx.apply({ inject: () => {}, effect: (fn, label) => { if (String(label || '').includes('auto-digest')) fn() }, on: (name, h) => { handlers.push(h); return () => {} } })

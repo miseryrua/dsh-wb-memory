@@ -6,20 +6,26 @@
 
 **给 DeepSeek Harness 的 Agent 一份跨会话长期记忆。** 真值源是各工作区的 Markdown 文件，无向量库、无第三方运行时依赖。每轮按预算注入画像、置顶、相关记忆和日志；后台小结、提炼与整理使用你指定的 LLM。
 
-**当前版本：0.14.4**
+**当前版本：0.15.0**
 
 Node.js 22+ · MIT · Windows + Node 24 已实测
 
 [安装](#快速开始) · [记忆流水线](#自动化流水线) · [配置](#配置项) · [诊断](#状态与诊断) · [版本记录](#版本记录) · [更新记录](./CHANGELOG.md) · [测试](#开发与验收)
 
-## 本版变化（0.14.4）
+## 本版变化（0.15.0）
+
+- 小结标题带 `[session:<12位>]`、流水行尾带 `<!--s:<12位>-->`，取会话 ID 的 sha256 前 12 位，不写原始 ID。注入和检索前去掉这两种标签。
+- 注入时按会话折叠：同一会话只留最新一条小结；这条小结之前的同会话流水不再出现，之后的流水紧跟在它下面。今日日志、近 N 日回顾、`memory_search` 都这样处理（rc.3 修正：此前 `memory_search` 仍会返回被覆盖的流水）。`memory_search` 的日志结果在命中数和日期都相同时，同一天内较新的在前。
+- 增量小结：生成时带上本会话上一份小结和之后的流水，还没落实的事不论谁负责（包括用户自己要办的）都列为未竟，明确已经完成或决定不做的才去掉（rc.2 修正：rc.1 可能漏掉用户自己要办的事）；"未竟："固定写在最后一行，回顾截断时最后才截这一行。助手回复改为保留头尾。
+- 旧日志（没有标签）不回填、不猜测去重。只修了一处装配问题：紧跟在旧小结后面的流水不再被并进小结正文、一起截掉。
+- 新配置：`summaryIncremental`、`summaryPrevFlowChars`、`summaryCollapse`、`summaryCollapseAcrossDays`，详见 [CHANGELOG.md](./CHANGELOG.md)。
+
+上一版（0.14.4）：
 
 - 注入在「当前工作区」下多一行容量：`MEMORY.md 当前字符数 / memoryCharThreshold`；达到八成或超出时提示把新事实并入已有条目。
 - 记忆纪律的「不写」补上能从代码与 git 直接查到的信息、进行中的中间状态和未经验证的猜测；「置顶」缩成一句。日志提炼提示词的「不记」同步收紧。
 - 手动整理提示词不再提已移除的逐日整理。
 - 召回结果没有加近重复过滤：在 15 个真实库上模拟时，被剔掉的往往是信息更多的那条。
-
-上一版（0.14.3）：移除生命周期标记与跨层诊断；巡检超容量时直接下沉、不调用模型；合成召回评测改用 `node test/recall-eval-cli.mjs [1|3|5]`。
 
 ## 主要能力
 
@@ -53,7 +59,7 @@ Node.js 22+ · MIT · Windows + Node 24 已实测
 1. 指定工作区根：环境变量 `DSH_WORKSPACE_ROOT` 优先于 `workspaceRoot`。未指定时仅兼容已存在的旧 Windows 根 `D:/datas/Deepseek Harness`，不猜测用户目录；其他平台应显式配置绝对路径。
 2. 会话 cwd 位于该根的某工作区内时自动匹配，否则用面板选择的 `activeProject` 兜底。
 3. 在面板选择提炼模型；整理模型可独立选择，未指定时沿用提炼路由。路由不可用不会静默切到主 Agent 模型。
-4. 用只读 `GET /api/wb-memory/status` 核对 `runtimeRevision`，本版为 `2026-11-23-v0.14.4`；面板页头也显示这个标识。
+4. 用只读 `GET /api/wb-memory/status` 核对 `runtimeRevision`，本版为 `2026-12-01-v0.15.0`；面板页头也显示这个标识。
 
 [config.example.json](./config.example.json) 提供无机器路径、无个人模型选择的示例。可在**尚无本机配置时**复制成插件目录的配置文件，再填写根目录及路由；不要覆盖已在用的配置。示例关闭了 `autoDistill` 和 `sessionSummary`，选好模型后自行开启，避免无意触发后台费用。程序缺字段仍使用内置默认值，不等同示例开关。
 
@@ -178,7 +184,7 @@ Node.js 22+ · MIT · Windows + Node 24 已实测
 | 总预算 | `injectionMaxChars` |
 | 分层预算 | `profileMaxChars pinnedMaxChars summaryMaxChars entryMaxChars relevantTopK logMaxChars weekWindowDays weekMaxChars weekSummaryDailyChars` |
 | 流水 | `autoDigest digestMaxPerDay digestUserChars digestAssistantChars` |
-| 小结 | `sessionSummary summaryIdleMs summaryMinUserChars summaryMaxPerDay` |
+| 小结 | `sessionSummary summaryIdleMs summaryMinUserChars summaryMaxPerDay summaryIncremental summaryPrevFlowChars summaryCollapse summaryCollapseAcrossDays` |
 | 模型与提炼 | `autoDistill distillProvider distillModel compactProvider compactModel compactRetryFeedback distillMaxInputChars distillMaxTokens distillTimeoutMs` |
 | 调度与当天 | `distillIntervalMs distillStartDelayMs distillMaxBlocksPerSweep dailyDistill dailyDistillMinChars dailyDistillIdleMs` |
 | 检索 | `memorySearchTool searchLogDays searchLogTopK` |
@@ -196,7 +202,11 @@ Node.js 22+ · MIT · Windows + Node 24 已实测
 
 | 版本 | 变化 |
 | --- | --- |
-| **0.14.4** | 注入加容量行，收紧「不写」与提炼「不记」，置顶纪律缩成一句 |
+| **0.15.0** | 定版：小结与流水带会话标签，注入和检索按会话只留最新小结，增量小结（代码与 rc.3 相同） |
+| 0.15.0-rc.3 | `memory_search` 不返回被覆盖的流水，同日同分时新条目在前 |
+| 0.15.0-rc.2 | 修正增量小结提示词：用户自己要办的事也列为未竟；未经真实验收 |
+| 0.15.0-rc.1 | 小结与流水带会话标签，注入和检索时同一会话只留最新小结，增量小结；未经真实验收 |
+| 0.14.4 | 注入加容量行，收紧「不写」与提炼「不记」，置顶纪律缩成一句 |
 | 0.14.3 | 精简：移除生命周期标记与跨层诊断，自动整理改直接下沉、不调用模型，召回评测移到离线命令行 |
 | 0.14.2 | 精简：移除单工作区重试、思考强度设置、三个开关、调试与旧地址路由；默认行为不变 |
 | 0.14.1 | 定版：冷条目下沉、提炼回执移出、tags 上限 8、六面板 |

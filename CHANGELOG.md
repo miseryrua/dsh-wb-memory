@@ -2,6 +2,14 @@
 
 本文件按版本从新到旧记录每一版的变化、验收情况与已知限制。0.14.1 及更早的内容原来写在 README 里，0.14.2 起移到这里，原文未改。
 
+## 0.15.1-rc.2：适配 DSH 0.2.3 路由鉴权（候选版，未经真实验收）
+
+- 运行标识：2026-12-03-v0.15.1-rc.2。
+- 现象：面板请求 `/api/wb-memory/*` 全部返回 503「宿主鉴权不可用，接口已安全停用」；不带凭据的请求仍由宿主返回 401。
+- 原因：DSH 0.2.3 的 `webServer.register` 路由默认 `auth: 'required'`，宿主先鉴权，准入后调 `handler(req, res, peer)`；`connection.requestRejection` 已移除（换成 `connection.admit`），插件仍在调用它，于是把宿主已准入的请求全部拒掉。
+- 修复：`lib/route-auth.js` 带 peer 时直接放行；无 peer 时按旧契约委托 `requestRejection`（兼容旧宿主）；两者都没有仍返回 503。`/api/` 路由注册时显式传 `auth: 'required'`。
+- 测试：`test/route-auth.mjs` 补三种分支与注册处声明的用例，原有用例未改。
+
 ## 0.15.1-rc.1：注入缓存键收窄（候选版，未经真实验收）
 
 - 运行标识：2026-12-03-v0.15.1-rc.1。

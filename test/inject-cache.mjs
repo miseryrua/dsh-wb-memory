@@ -116,8 +116,10 @@ test('同会话：追加今日日志 + 换 query 后返回逐字相同', () => {
   assert.equal(run('s1'), first)
   assert.ok(!run('s1').includes('新增流水'))
 })
-test('改 MEMORY.md → 重建（含新内容、且新块再次冻结）', () => {
+test('改 MEMORY.md：同容量档位内保持冻结；跨档 → 重建（含新内容、且新块再次冻结）', () => {
   writeFileSync(join(memA, 'MEMORY.md'), entries('\n## 海豚方案\n海豚方案使用双写。'))
+  assert.equal(run('s1'), first, '默认阈值 8000，一档 400 字符：小改动不重建')
+  writeFileSync(join(memA, 'MEMORY.md'), entries('\n## 海豚方案\n海豚方案使用双写。' + '填'.repeat(500)))
   const b = run('s1')
   assert.notEqual(b, first)
   assert.ok(b.includes('新增流水乙'), '重建后应包含当时的今日日志')
@@ -140,6 +142,12 @@ test('配置变化（预算类键）→ 重建', () => {
   setCfg({ logMaxChars: 777 })
   const b = run('s1'); assert.ok(b.includes('配置变更前流水'), '配置变化后应重建并带上最新日志')
   assert.equal(run('s1'), b)
+})
+test('只改与装配无关的配置（蒸馏/整理模型等）→ 保持冻结', () => {
+  const before = run('s1')
+  appendFileSync(logFile(today()), '- 12:18【自动】无关配置改动前流水\n')
+  setCfg({ logMaxChars: 777, distillProvider: 'p1', distillModel: 'm1', compactProvider: 'p2', compactModel: 'm2' })
+  assert.equal(run('s1'), before)
 })
 test('逻辑日变化 → 重建；同一逻辑日内（含凌晨 4 点前仍属前一日）保持冻结', () => {
   setCfg({})
